@@ -104,10 +104,28 @@ def _get_claude_processes() -> list[dict]:
                 continue
 
             create_time = datetime.fromtimestamp(info["create_time"])
-            terminal = info.get("terminal") or "??"
+            terminal = info.get("terminal") or ""
             # psutil returns full path like /dev/ttys007, extract just ttys007
             if "/" in terminal:
                 terminal = terminal.split("/")[-1]
+            if not terminal:
+                # Windows has no tty, so this column used to read "??" on every
+                # row, which tells you nothing. Name what launched the session
+                # instead: the terminal, the desktop app, or another agent.
+                try:
+                    parent = psutil.Process(proc.ppid()).name().lower()
+                except Exception:
+                    parent = ""
+                parent = parent[:-4] if parent.endswith(".exe") else parent
+                terminal = {
+                    "powershell": "terminal",
+                    "pwsh": "terminal",
+                    "cmd": "terminal",
+                    "windowsterminal": "terminal",
+                    "explorer": "desktop app",
+                    "code": "vs code",
+                    "claude": "agent",
+                }.get(parent, parent or "unknown")
 
             processes.append(
                 {
