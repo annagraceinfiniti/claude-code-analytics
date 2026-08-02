@@ -312,7 +312,15 @@ def create_provider(
         return OpenAICompatibleProvider(
             base_url=openai_base_url,
             api_key=openai_api_key,
-            default_model=default_model or "gpt-3.5-turbo",
+            # "gpt-3.5-turbo" is only right for an actual OpenAI endpoint. Point
+            # OPENAI_BASE_URL at anything else and that default is a model the
+            # host has never heard of, so every run fails until the user happens
+            # to pick a valid one by hand. Z.ai is detected; anything else can be
+            # set with OPENAI_MODEL.
+            default_model=(default_model
+                           or os.getenv("OPENAI_MODEL")
+                           or ("glm-4.6" if openai_base_url and "z.ai" in openai_base_url
+                               else "gpt-3.5-turbo")),
         )
     else:
         raise ValueError(
