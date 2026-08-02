@@ -1,6 +1,7 @@
 """Analysis service layer for running LLM-powered analysis."""
 
 import json
+import os
 import subprocess
 import sys
 from datetime import datetime
