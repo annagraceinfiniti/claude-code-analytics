@@ -116,6 +116,103 @@ def analysis_one(analysis_id: str):
     return rec
 
 
+ASK_PROMPT = """Someone is stuck on a problem with their AI agents. Their own
+history has probably met this before. Answer from that history, not from general
+knowledge.
+
+THEIR PROBLEM:
+{question}
+
+RELEVANT MOMENTS FOUND IN THEIR OWN PAST SESSIONS:
+{evidence}
+
+Write:
+
+## Has this happened before
+Yes or no, plainly. If yes, when, and what it looked like. Quote the evidence.
+If the search turned up nothing genuinely relevant, say so in one line and stop
+rather than inventing a connection.
+
+## What actually fixed it
+The specific thing that resolved it before, quoted. If it was never resolved,
+say that: an unresolved recurrence is the most useful thing to know.
+
+## What to do now
+Two or three concrete steps, most likely first. Each one actionable today.
+
+## What to check first
+The single cheapest check that would confirm the diagnosis before doing any work.
+
+Rules: ground everything in the evidence provided. No generic troubleshooting
+advice. If the evidence is thin, a short honest answer beats a confident guess.
+"""
+
+
+@router.post("/ask")
+async def ask_history(payload: dict, svc: AnalysisService = Depends(get_analysis_service)):
+    """Answer a problem using the person's own past sessions as evidence."""
+    from claude_code_analytics.api.dependencies import get_db_service
+
+    question = (payload or {}).get("question", "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="Ask a question first.")
+
+    db = get_db_service()
+    terms = [w for w in question.split() if len(w) > 3][:6]
+    hits: list[str] = []
+    seen: set[str] = set()
+    for term in terms:
+        try:
+            rows = db.search_messages(term, limit=8)
+        except Exception:
+            rows = []
+        for r in rows:
+            content = (getattr(r, "content", None)
+                       or (r.get("matched_content") if isinstance(r, dict) else None)
+                       or (r.get("content") if isinstance(r, dict) else None) or "")
+            text = " ".join(str(content).split())[:600]
+            if text and text not in seen:
+                seen.add(text)
+                hits.append(f"- {text}")
+            if len(hits) >= 40:
+                break
+        if len(hits) >= 40:
+            break
+
+    if not hits:
+        return {"answer": "Nothing in your history matches that closely enough to "
+                          "answer from. Try naming the error message, the tool, or "
+                          "the agent involved.", "evidence_count": 0}
+
+    prompt = ASK_PROMPT.format(question=question, evidence="\n".join(hits))
+    loop = asyncio.get_event_loop()
+    resp = await loop.run_in_executor(None, lambda: svc.provider.generate(prompt))
+    text = getattr(resp, "content", None) or getattr(resp, "text", None) or str(resp)
+    return {"answer": text, "evidence_count": len(hits)}
+
+
+@router.get("/daily.json")
+def daily_json(day: str | None = None):
+    """The cached digest for a day, plus the chart data."""
+    from claude_code_analytics.services import daily_digest
+    import datetime as _dt
+    day = day or _dt.date.today().isoformat()
+    return {"digest": daily_digest.cached(day), "history": daily_digest.history(14)}
+
+
+@router.post("/daily/generate")
+async def daily_generate(payload: dict | None = None,
+                         svc: AnalysisService = Depends(get_analysis_service)):
+    """Build today's digest. Explicit, so it never runs a model behind your back."""
+    from claude_code_analytics.services import daily_digest
+    import datetime as _dt
+    day = (payload or {}).get("day") or _dt.date.today().isoformat()
+    model = (payload or {}).get("model")
+    loop = asyncio.get_event_loop()
+    rec = await loop.run_in_executor(None, lambda: daily_digest.generate(day, svc.provider, model))
+    return rec
+
+
 @router.get("/insights", response_class=HTMLResponse)
 def insights_page():
     """A plain page listing saved insights, newest first.
