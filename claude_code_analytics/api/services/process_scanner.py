@@ -76,9 +76,16 @@ def _get_claude_processes() -> list[dict]:
             name = info.get("name", "")
             cmdline = info.get("cmdline") or []
 
-            # Match the main claude process
-            # The process name is "claude" or the first cmdline arg ends with "claude"
-            is_claude = name == "claude" or (cmdline and Path(cmdline[0]).name == "claude")
+            # Match the main claude process.
+            # On Windows the executable is "claude.exe", so an exact match on
+            # "claude" found nothing and the Active page was permanently empty
+            # even with several sessions running.
+            def _stem(value: str) -> str:
+                base = Path(value).name.lower()
+                return base[:-4] if base.endswith(".exe") else base
+
+            is_claude = (_stem(name) == "claude"
+                         or (cmdline and _stem(cmdline[0]) == "claude"))
             if not is_claude:
                 continue
 
