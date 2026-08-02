@@ -470,6 +470,26 @@ class AnalysisService:
             except TemplateNotFound:
                 raise ValueError(f"Template file not found: {metadata.file}")
 
+        # A long session can exceed the model's context, and the host rejects the
+        # whole request: Z.ai returns 'Prompt exceeds max length' (code 1261) and
+        # the user sees a raw API 400 with nothing to act on. Trim the middle of
+        # the transcript instead of failing: the opening sets up the work and the
+        # end carries the outcome, so the middle is the cheapest part to lose,
+        # and the reader is told plainly that it happened.
+        max_chars = int(os.getenv("ANALYSIS_MAX_PROMPT_CHARS", "260000"))
+        if len(prompt) > max_chars:
+            keep = max_chars // 2
+            dropped = len(prompt) - max_chars
+            prompt = (
+                prompt[:keep]
+                + f"\n\n[... {dropped:,} characters from the middle of this "
+                  "transcript were left out to fit the model's context. The "
+                  "beginning and end are intact. Say so in your answer, and note "
+                  "that anything from the omitted middle is unknown rather than "
+                  "absent. ...]\n\n"
+                + prompt[-keep:]
+            )
+
         # Generate analysis using the provided or default provider
         active_provider = provider or self.provider
         llm_response = active_provider.generate(prompt, model=model)
