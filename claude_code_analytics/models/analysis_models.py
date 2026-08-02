@@ -13,6 +13,14 @@ class AnalysisType(str, Enum):
     ERRORS = "errors"
     AGENT_USAGE = "agent_usage"
     CUSTOM = "custom"
+    # A type needs BOTH a prompt file with a metadata.yaml entry AND a member
+    # here. The dropdown is built from metadata.yaml, so adding only a prompt
+    # makes the type appear in the UI and then fail validation with a 422 the
+    # moment it is chosen.
+    FORGOTTEN = "forgotten"
+    LEARNING = "learning"
+    FUNNY = "funny"
+    PSYCHOLOGY = "psychology"
     # Future types can be added here
     # PII = "pii"
 
