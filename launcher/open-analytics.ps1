@@ -25,6 +25,19 @@ $Project = 'sandbox-lhi-staging'
 $Secret   = 'ZAI_API_KEY'
 $BaseUrl  = 'https://api.z.ai/api/paas/v4'
 
+# Chrome Canary by preference. Falls back to the system default if it is ever
+# uninstalled or moved, so the launcher can never fail just because of a browser.
+$Browser = "$env:LOCALAPPDATA\Google\Chrome SxS\Application\chrome.exe"
+
+function Open-Browser($u) {
+    if (Test-Path $Browser) {
+        # A fresh window, so a stale tab from an earlier run is never reused.
+        Start-Process $Browser -ArgumentList "--new-window", $u
+    } else {
+        Start-Process $u
+    }
+}
+
 function Test-Up {
     try   { Invoke-WebRequest -Uri $Url -TimeoutSec 3 -UseBasicParsing | Out-Null; return $true }
     catch { return $false }
