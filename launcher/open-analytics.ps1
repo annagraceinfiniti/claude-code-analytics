@@ -32,7 +32,7 @@ function Test-Up {
 
 if (Test-Up) {
     Write-Host "Already running. Opening $Url"
-    Start-Process $Url
+    Open-Browser $Url
     exit 0
 }
 
