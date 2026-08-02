@@ -15,6 +15,12 @@ def list_sessions(
     db: DatabaseService = Depends(get_db_service),
 ):
     """Get session summaries, optionally filtered by project."""
+    # The project dropdown sends the literal string "all" for its All option, so
+    # the query looked for a project actually named "all" and returned nothing.
+    # The session picker was empty for anyone who had not narrowed to one project.
+    if project_id and project_id.strip().lower() in ("all", "*", ""):
+        project_id = None
+
     summaries = db.get_session_summaries(project_id=project_id, limit=limit)
     return [s.model_dump() for s in summaries]
 
