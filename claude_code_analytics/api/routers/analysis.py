@@ -222,11 +222,23 @@ def get_provider_info(svc: AnalysisService = Depends(get_analysis_service)):
     base_url = getattr(provider, "base_url", None)
     default_model = getattr(provider, "default_model", None)
 
-    # Quick-select models (from OpenAICompatibleProvider if available)
-    quick_select = [
-        {"label": label, "value": model_id}
-        for label, model_id in OpenAICompatibleProvider.QUICK_SELECT_MODELS
-    ]
+    # Quick-select models. The built-in list is OpenRouter's catalogue, so when
+    # OPENAI_BASE_URL points somewhere else those entries are models the host has
+    # never heard of and every one of them fails. Offer the host's own models.
+    if base_url and "z.ai" in base_url:
+        quick_select = [
+            {"label": "GLM 4.6 (recommended)", "value": "glm-4.6"},
+            {"label": "GLM 4.5 Air (fastest)", "value": "glm-4.5-air"},
+            {"label": "GLM 4.5", "value": "glm-4.5"},
+            {"label": "GLM 4.7", "value": "glm-4.7"},
+            {"label": "GLM 5", "value": "glm-5"},
+            {"label": "GLM 5 Turbo", "value": "glm-5-turbo"},
+        ]
+    else:
+        quick_select = [
+            {"label": label, "value": model_id}
+            for label, model_id in OpenAICompatibleProvider.QUICK_SELECT_MODELS
+        ]
 
     # Provider presets
     presets = [
