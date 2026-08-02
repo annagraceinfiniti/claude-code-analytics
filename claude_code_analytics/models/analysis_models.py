@@ -21,6 +21,7 @@ class AnalysisType(str, Enum):
     LEARNING = "learning"
     FUNNY = "funny"
     PSYCHOLOGY = "psychology"
+    ASKED_VS_DONE = "asked_vs_done"
     # Future types can be added here
     # PII = "pii"
 

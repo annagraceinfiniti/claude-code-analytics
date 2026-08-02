@@ -20,3 +20,28 @@ custom:
   name: "Custom Analysis"
   description: "Enter your own analysis prompt"
   file: ""  # Not used - prompt provided by user
+
+forgotten:
+  name: "What I Forgot About"
+  description: "Open loops, dropped threads, unanswered questions, and decisions left hanging"
+  file: "forgotten.md"
+
+learning:
+  name: "What Can Be Learned"
+  description: "What is now known, what turned out to be wrong, and what is worth writing down"
+  file: "learning.md"
+
+funny:
+  name: "The Funny Bits"
+  description: "Genuinely amusing moments, quoted. Kind, dry, never forced"
+  file: "funny.md"
+
+psychology:
+  name: "How I Work"
+  description: "Working style, where the friction was, and what visibly helped"
+  file: "psychology.md"
+
+asked_vs_done:
+  name: "What I Asked For vs What I Got"
+  description: "The gap between the request and the result: silently narrowed, never asked for, claimed but not true"
+  file: "asked_vs_done.md"
