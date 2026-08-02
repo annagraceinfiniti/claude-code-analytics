@@ -4,12 +4,20 @@ Uses psutil for cross-platform process detection (works on macOS, Linux, Windows
 """
 
 import json
+import os
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
 import psutil
+
+# psutil exposes Process.terminal() on Unix only. Asking for it on Windows makes
+# process_iter raise ValueError: invalid attr name 'terminal' before the loop
+# body runs, which took out the whole active-session scan.
+_PROC_ATTRS = ["pid", "name", "cmdline", "cwd", "create_time"]
+if os.name != "nt":
+    _PROC_ATTRS.append("terminal")
 
 from claude_code_analytics import config
 
@@ -62,7 +70,7 @@ class ActiveSessionsResponse:
 def _get_claude_processes() -> list[dict]:
     """Find running Claude Code processes using psutil (cross-platform)."""
     processes = []
-    for proc in psutil.process_iter(["pid", "name", "cmdline", "cwd", "create_time", "terminal"]):
+    for proc in psutil.process_iter(_PROC_ATTRS):
         try:
             info = proc.info
             name = info.get("name", "")

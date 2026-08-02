@@ -1,6 +1,9 @@
 """Analysis endpoints for LLM-powered session analysis."""
 
 import asyncio
+from html import escape as html_escape
+
+from fastapi.responses import HTMLResponse
 import ipaddress
 import socket
 from datetime import datetime
@@ -96,6 +99,74 @@ class PublishRequest(BaseModel):
     is_public: bool = False
 
 
+@router.get("/history")
+def analysis_history(limit: int = 50):
+    """Every analysis that has been run, newest first."""
+    from claude_code_analytics.services import analysis_store
+    return {"count": analysis_store.count(), "items": analysis_store.history(limit)}
+
+
+@router.get("/history/{analysis_id}")
+def analysis_one(analysis_id: str):
+    """One full analysis result."""
+    from claude_code_analytics.services import analysis_store
+    rec = analysis_store.get(analysis_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail="No analysis with that id")
+    return rec
+
+
+@router.get("/insights", response_class=HTMLResponse)
+def insights_page():
+    """A plain page listing saved insights, newest first.
+
+    Served from the API rather than the React app on purpose: adding it to the
+    built frontend would mean rebuilding the whole UI, and a broken dashboard is
+    a worse outcome than a separate page that always works.
+    """
+    from claude_code_analytics.services import analysis_store
+    items = analysis_store.history(200)
+    rows = []
+    for it in items:
+        rows.append(
+            '<article><h2>{t}</h2>'
+            '<p class="meta">{when} &middot; {model} &middot; '
+            '{inp} in / {out} out &middot; session {sid}</p>'
+            '<p class="prev">{prev}</p>'
+            '<p><a href="/api/analysis/history/{id}">full result</a></p></article>'.format(
+                t=html_escape(str(it.get("analysis_type") or "analysis")),
+                when=html_escape(str(it.get("created_at") or "")[:19].replace("T", " ")),
+                model=html_escape(str(it.get("model_name") or "?")),
+                inp=it.get("input_tokens") or 0, out=it.get("output_tokens") or 0,
+                sid=html_escape(str(it.get("session_id") or "")[:8]),
+                prev=html_escape(it.get("preview") or ""),
+                id=html_escape(str(it.get("id") or ""))))
+    body = "".join(rows) or (
+        '<p class="empty">No insights yet. Go to <a href="/">Analysis</a>, pick a '
+        'session, choose a type, set the model to <code>glm-4.6</code>, and run one. '
+        'It will appear here and stay.</p>')
+    return HTMLResponse(
+        '<!doctype html><meta charset="utf-8"><title>Insights</title>'
+        '<style>'
+        ':root{color-scheme:dark}'
+        'body{background:#0a1a20;color:#e6f7f9;font:16px/1.55 system-ui,sans-serif;'
+        'margin:0;padding:40px 24px}'
+        '.wrap{max-width:820px;margin:0 auto}'
+        'h1{font-size:32px;margin:0 0 4px;color:#1ae8d6}'
+        '.sub{color:#7fb8c2;margin:0 0 32px}'
+        'article{background:#0f2630;border:1px solid #174250;border-radius:14px;'
+        'padding:18px 20px;margin:0 0 16px}'
+        'h2{font-size:18px;margin:0 0 6px;color:#22d3ee;text-transform:capitalize}'
+        '.meta{color:#7fb8c2;font-size:13px;margin:0 0 10px}'
+        '.prev{margin:0 0 10px}'
+        'a{color:#1ae8d6}'
+        '.empty{color:#7fb8c2}'
+        '</style>'
+        '<div class="wrap"><h1>Insights</h1>'
+        '<p class="sub">%d saved. Newest first. Nothing here is ever deleted.</p>'
+        '%s</div>' % (len(items), body))
+
+
 @router.post("/run")
 async def run_analysis(
     req: AnalysisRequest,
@@ -128,7 +199,13 @@ async def run_analysis(
                 provider=override_provider,
             ),
         )
-        return result.model_dump()
+        payload = result.model_dump()
+        # Keep it. Before this, every result was returned once and lost.
+        from claude_code_analytics.services import analysis_store
+        saved_id = analysis_store.save(payload)
+        if saved_id:
+            payload["id"] = saved_id
+        return payload
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except FileNotFoundError as e:
