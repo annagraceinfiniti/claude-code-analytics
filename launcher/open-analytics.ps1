@@ -59,7 +59,7 @@ $key = $null
 Write-Host "Starting the server..."
 Set-Location $AppDir
 Start-Process -FilePath "py" `
-    -ArgumentList '-c', 'from claude_code_analytics.cli import api; api()' `
+    -ArgumentList "$AppDir\launcher\run_server.py" `
     -WorkingDirectory $AppDir -WindowStyle Minimized
 
 # Wait for it to actually answer. First run after a gap imports a large backlog
